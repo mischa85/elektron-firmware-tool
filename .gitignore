@@ -1,0 +1,6 @@
+*.o
+elektron-firmware-tool
+*.syx
+*.bin
+*.zip
+__pycache__/
