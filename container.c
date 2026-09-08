@@ -217,6 +217,13 @@ static int is_alnum(int ch) { /* locale-independent on purpose */
     return (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z');
 }
 
+int container_header_end(container_type ct) {
+    /* One past the last byte of the text header. Past this lies the section
+     * table (ELE3), the destination address (ELE2) or the section stream
+     * itself (ELEK), none of which is version text. */
+    return ct == CT_ELE2 ? ELE2_DEST_OFF : ct == CT_ELEK ? ELEK_SECT_OFF : ELE3_COUNT_OFF;
+}
+
 int container_find_version_pattern(const uint8_t *c, int from, int lim) {
     for (int i = from; i + 2 < lim; i++)
         if (c[i] >= '0' && c[i] <= '9' && c[i + 1] == '.' && c[i + 2] >= '0' && c[i + 2] <= '9')
@@ -226,7 +233,9 @@ int container_find_version_pattern(const uint8_t *c, int from, int lim) {
 
 int container_version_field(const uint8_t *c, size_t clen, container_type ct, int *voff,
                             int *vend) {
-    int lim = (clen < (size_t)ELE3_COUNT_OFF) ? (int)clen : ELE3_COUNT_OFF;
+    int lim = container_header_end(ct);
+    if (clen < (size_t)lim)
+        lim = (int)clen;
     int off = -1, end;
 
     if (ct == CT_ELE3 || ct == CT_ELE2) {
@@ -237,10 +246,13 @@ int container_version_field(const uint8_t *c, size_t clen, container_type ct, in
         for (end = off; end < lim && (is_alnum(c[end]) || c[end] == '.' || c[end] == ' '); end++)
             ;
     } else if (ct == CT_ELEK) {
-        off      = ELEK_VERSION_OFF;
-        int elim = (clen < (size_t)ELEK_SECT_OFF) ? (int)clen : ELEK_SECT_OFF;
-        for (end = off; end < elim && (is_alnum(c[end]) || c[end] == '.' || c[end] == ' '); end++)
-            ;
+        /* A fixed-width field, so it is taken whole rather than scanned: the
+         * leading pad is part of the field, and scanning forward from the first
+         * digit would leave it out of the writable width. */
+        off = ELEK_VERSION_OFF;
+        end = lim;
+        if (end <= off)
+            return -1;
     } else {
         return -2; /* pre-ELE keeps its version in section-gap metadata */
     }
@@ -256,8 +268,13 @@ int container_set_version(uint8_t *c, size_t clen, container_type ct, const char
     int cap = vend - voff, nl = (int)strlen(ver);
     if (nl > cap)
         return -3;
+    /* ELE3/ELE2 locate the field by pattern, so voff is where the version text
+     * already begins and writing from there keeps the file's own justification.
+     * ELEK's voff is the start of the fixed field instead, so its pad has to be
+     * put back explicitly -- every observed ELEK header is right-justified. */
+    int pad = (ct == CT_ELEK) ? cap - nl : 0;
     for (int i = 0; i < cap; i++)
-        c[voff + i] = (i < nl) ? (uint8_t)ver[i] : ' ';
+        c[voff + i] = (i >= pad && i - pad < nl) ? (uint8_t)ver[i - pad] : ' ';
     return 0;
 }
 

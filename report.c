@@ -44,9 +44,12 @@ static int header_off(container_type ct) {
 
 /* Extract build/model and version for display. The model is the alphanumeric run
  * before the version, skipping any leading non-alphanumeric byte. */
-static void header_fields(const uint8_t *c, size_t clen, int build_off, char *model, size_t mcap,
-                          char *ver, size_t vcap) {
-    int lim  = (clen < (size_t)ELE3_COUNT_OFF) ? (int)clen : ELE3_COUNT_OFF;
+static void header_fields(const uint8_t *c, size_t clen, container_type ct, char *model,
+                          size_t mcap, char *ver, size_t vcap) {
+    int build_off = header_off(ct);
+    int lim       = container_header_end(ct);
+    if (clen < (size_t)lim)
+        lim = (int)clen;
     int voff = container_find_version_pattern(c, build_off, lim);
 
     int i = build_off;
@@ -65,9 +68,9 @@ static void header_fields(const uint8_t *c, size_t clen, int build_off, char *mo
     ver[n] = 0;
 }
 
-static void report_header(const uint8_t *c, size_t clen, int build_off) {
+static void report_header(const uint8_t *c, size_t clen, container_type ct) {
     char model[24], ver[24];
-    header_fields(c, clen, build_off, model, sizeof model, ver, sizeof ver);
+    header_fields(c, clen, ct, model, sizeof model, ver, sizeof ver);
     printf("  build/model           : %s\n", model[0] ? model : "?");
     printf("  version               : %s\n", ver[0] ? ver : "?");
 }
@@ -140,7 +143,7 @@ void report_bin(const firmware *fw, const verify_result *vr, int verbose) {
     } else if (b->type == CT_PREELE) {
         printf("  format                : aPLib sections (positional; no header table)\n");
     } else {
-        report_header(b->data, b->len, header_off(b->type));
+        report_header(b->data, b->len, b->type);
     }
     printf("  container size        : %zu bytes\n", size);
     if (b->type == CT_ELE3)
@@ -197,7 +200,7 @@ void report_summary(const firmware *fw, const verify_result *vr) {
     int ho = header_off(b->type);
     if (ho >= 0) {
         char model[24], ver[24];
-        header_fields(b->data, b->len, ho, model, sizeof model, ver, sizeof ver);
+        header_fields(b->data, b->len, b->type, model, sizeof model, ver, sizeof ver);
         if (ver[0])
             printf("version   : %s\n", ver);
     }
