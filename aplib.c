@@ -81,6 +81,11 @@ size_t ap_depack(const uint8_t *src, size_t srclen, uint8_t *out, size_t outcap,
                 AP_END();
             if (off == APLIB_OFFSET_BIAS) /* end of stream */
                 break;
+            /* A raw offset below the bias wraps to a value near UINT32_MAX
+             * rather than going negative, and that is what makes it safe: the
+             * "off > bytes written so far" test below cannot pass for a wrapped
+             * value, so a malformed stream is rejected there. Do not "fix" this
+             * into a signed subtraction without adding an explicit check. */
             off -= APLIB_OFFSET_BIAS;
             last_off = off;
         }
