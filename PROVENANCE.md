@@ -25,7 +25,7 @@ particular third-party source:
 
 - SHA-256 and HMAC-SHA256 (FIPS 180-4, RFC 2104)
 - CRC-32 (reflected, polynomial 0xEDB88320; ISO 3309 / zlib)
-- an LZ77 + Elias-gamma codec compatible with the aPLib format; written from a
+- an LZ77 + Elias-gamma codec resembling the aPLib format; written from a
   description of the format, containing no aPLib source
 
 ## Keys
