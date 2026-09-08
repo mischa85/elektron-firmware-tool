@@ -9,6 +9,11 @@
 
 static int opt_verbose = 0; /* -v: full report, packet dumps, key */
 
+/* --emit-container: path to write the raw container (the bin layer inside the
+ * .syx) to. With -i alone this is the container as parsed from the input; with
+ * -c/-V/-r it is the rebuilt one, captured at the point the encoder sees it. */
+static const char *opt_emit_container = NULL;
+
 /* -------------------------------- file I/O -------------------------------- */
 
 /* fclose can be where a buffered write finally fails (a full disk), so its
@@ -85,6 +90,18 @@ static int cmd_info(const char *in) {
     if (rc == 0) {
         verify_result vr;
         fw_verify(&fw, &vr);
+        if (opt_emit_container) {
+            /* The container proper, not everything up to the end of the decoded
+             * stream: the transport pads its last packet, and those bytes are
+             * outside the container. Emitting declared_size keeps this path
+             * byte-identical to the one in cmd_replace. */
+            const bin_info *b = &fw.bin;
+            size_t n = (b->declared_size && b->declared_size <= b->len) ? b->declared_size : b->len;
+            if (write_file(opt_emit_container, b->data, n) != 0) {
+                fw_free(&fw);
+                return 1; /* the file was asked for; not producing it is a failure */
+            }
+        }
         if (opt_verbose)
             report_full(&fw, &vr, opt_verbose);
         else
@@ -268,6 +285,12 @@ static int cmd_replace(const char *in_syx, const char *out_syx, override *ovs, i
     }
     printf("  container             : %zu -> %zu bytes\n", fw.bin.declared_size, nclen);
 
+    /* Emit here, not straight after container_build: for ELE3 the version and
+     * the HMAC trailer are both applied above, so only at this point do the
+     * bytes match what the encoder is about to wrap. */
+    if (opt_emit_container && write_file(opt_emit_container, nc, nclen) != 0)
+        goto done;
+
     size_t olen = 0;
     if (fw.bin.type == CT_PREELE) {
         osyx = preele_encode(nc, nclen, fw.sysex.device, fw.sysex.ts.last_pay,
@@ -327,7 +350,9 @@ static void print_usage(const char *prog, FILE *o) {
             "  -l, --level     N         compression effort %d..%d (default %d): higher is\n"
             "                            smaller but slower. Level %d is roughly 18x faster\n"
             "                            than %d and about 3%% larger.\n"
-            "  -v, --verbose             verbose output\n",
+            "  -v, --verbose             verbose output\n"
+            "      --emit-container F    also write the raw container to F: as parsed from\n"
+            "                            the input with -i, or as rebuilt with -c/-V/-r\n",
             prog, prog, prog, prog, prog, APLIB_LEVEL_MIN, APLIB_LEVEL_MAX, APLIB_LEVEL_DEFAULT,
             APLIB_LEVEL_MIN, APLIB_LEVEL_MAX);
 }
@@ -368,6 +393,12 @@ int main(int argc, char **argv) {
                 return 2;
             }
             output = argv[++i];
+        } else if (!strcmp(a, "--emit-container")) {
+            if (i + 1 >= argc) {
+                fprintf(stderr, "--emit-container needs a path\n");
+                return 2;
+            }
+            opt_emit_container = argv[++i];
         } else if (!strcmp(a, "-v") || !strcmp(a, "--verbose")) {
             opt_verbose = 1;
         } else if (!strcmp(a, "-r") || !strcmp(a, "--repack")) {

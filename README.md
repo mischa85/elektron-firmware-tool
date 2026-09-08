@@ -46,6 +46,15 @@ produces a valid stream.
 
 `-l` only affects `-c`. Inspecting and decompressing are unaffected.
 
+### Emitting the container
+
+`--emit-container F` writes the bin layer — the container inside the SysEx
+transport — to `F`, in addition to whatever the command already does. With `-i`
+it is the container as parsed from the input; with `-c`/`-V`/`-r` it is the
+rebuilt one, taken at the point the transport encoder receives it, so for ELE3
+it already has the version and the HMAC trailer applied. The two agree
+byte-for-byte on an unmodified rebuild.
+
 ## Byte-exact repacking
 
 `-r` rebuilds a file without changing anything. Sections are copied verbatim
