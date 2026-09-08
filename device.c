@@ -28,10 +28,22 @@ const char *elektron_device_name(uint8_t id) {
     }
 }
 
+/* Section ids are not documented by Elektron; these names are inferred from
+ * what the sections contain across the files we have, and are a convenience for
+ * reports and extracted filenames rather than a statement about the format.
+ * Treat them as labels, not as ground truth.
+ *
+ * Id 2 was called "DSP" until it was checked: on all 13 ELE3 images here it is
+ * ColdFire code, not DSP data, and it names itself in its own strings --
+ * "BOOTSTRAP UPGRADE", "OS UPGRADE", "STARTUP MENU", "PLEASE RESTART ME". It
+ * also carries a uniform [u32 payload_size][u32 0x80010000] header, a load
+ * address distinct from MAIN OS at 0x40000000. Hence "bootstrap", the
+ * firmware's own word. Id 6 keeps "boot": it is ColdFire too but only ~1.5 kB
+ * and carries no strings, so it is a separate stub, not this. */
 const char *elektron_section_name(uint32_t id) {
     switch (id) {
         case 1: return "FPGA";
-        case 2: return "DSP";
+        case 2: return "bootstrap";
         case 3: return "MAIN OS";
         case 4: return "updater";
         case 5: return "meta";
